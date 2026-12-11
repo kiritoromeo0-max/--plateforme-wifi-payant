@@ -55,6 +55,22 @@ Sources tarifaires officielles :
 
 Latence vers Abidjan non mesurée; aucun fournisseur ne peut être retenu sur ce critère sans test depuis le site d'exploitation. Vérifier la localisation réelle, l'IPv4 fixe, le support, les limites de trafic et les modalités de restauration avant tout achat.
 
+## Option demandée : Vercel
+
+Vercel sait construire un frontend Vite statique, mais le dépôt n'a pas de configuration de déploiement Vercel ni de réécriture SPA. Surtout, le frontend utilise `/api` sur la même origine par défaut; il n'existe pas d'API publique de production à cibler. L'API NestJS bloque `NODE_ENV=production` et n'est pas adaptée aux Vercel Functions dans ce dépôt. Vercel ne fournit donc pas, à lui seul, le backend et PostgreSQL manquants.
+
+La documentation Vercel précise qu'un premier déploiement est toujours un déploiement de production; `vercel deploy --temporary` et Vercel Drop publient également une URL de production. Une mise en ligne statique maintenant serait incomplète et pourrait être prise pour le service réel : elle n'est pas exécutée.
+
+Tarif officiel consulté le 11 décembre 2026 : Hobby est affiché à 0 USD/mois, mais les conditions Vercel réservent ce plan à un usage personnel ou non commercial. Pro est affiché à 20 USD/mois par siège développeur. Au cours vendeur BCEAO du jour (611,250 XOF/USD), cela représente environ **12 225 XOF/mois par siège**, hors taxes, frais de change et consommation supplémentaire. Aucun compte Vercel Pro ni autorisation de dépense n'a été fourni.
+
+Sources :
+
+- [Vercel pricing](https://vercel.com/pricing)
+- [Vercel Terms of Service — Hobby plan](https://vercel.com/legal/terms)
+- [Vite on Vercel — SPA rewrites](https://vercel.com/docs/frameworks/frontend/vite)
+- [Vercel environments — first deployment behavior](https://vercel.com/docs/deployments/environments)
+- [Vercel temporary deployments](https://vercel.com/docs/deployments/deploy-without-logging-in)
+
 ## Domaine, TLS et secrets
 
 Aucun domaine n'est fourni. Les noms `wifi.exemple.com`, `api.exemple.com` et `admin.exemple.com` restent des exemples, sans DNS ni certificat créés. Ne pas activer HSTS avant validation HTTPS de tous les sous-domaines et chemins concernés.
