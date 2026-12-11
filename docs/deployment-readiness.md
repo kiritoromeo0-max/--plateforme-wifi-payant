@@ -87,7 +87,7 @@ Ne pas placer de secret dans GitHub en clair, une image Docker, une URL ou un ra
 
 ## Paiements, réseau et conformité : prérequis GO
 
-1. **Paiement** : ouvrir les comptes marchands appropriés; obtenir les spécifications et sandbox; valider chaque opérateur séparément. Blocage précis : le statut CinetPay disponible via le SDK ne fournit pas le montant; l'adaptateur renvoie `amount: null` et la devise codée en XOF, tandis que le service n'exploite pas les métadonnées retournées avant confirmation. Voir [l'adaptateur](../apps/api/src/payments/cinetpay-payment-provider.ts) et [le service](../apps/api/src/payments/payments.service.ts). Avant tout paiement live, il faut une vérification serveur autoritative du montant, de la devise et de la référence, avec test sandbox; aucune de ces validations n'a été réalisée. Aucun paiement réel n'a été tenté.
+1. **Paiement** : ouvrir les comptes marchands appropriés; obtenir les spécifications et sandbox; valider chaque opérateur séparément. Le SDK CinetPay présent renvoie le statut et les références, mais n'expose ni le montant ni la devise dans son résultat `getStatus`. L'adaptateur représente donc ces valeurs absentes par `null`, au lieu de supposer `XOF`. Le service exige maintenant que le statut serveur fournisse et fasse correspondre le montant, la devise, la référence marchand et l'identifiant de transaction avant confirmation; toute valeur absente ou divergente laisse le paiement `UNKNOWN` et est auditée. Un succès retourné à l'initialisation seule n'est pas accepté comme paiement confirmé. **Le SDK actuel ne fournit toutefois pas les métadonnées nécessaires : CinetPay live reste bloqué tant qu'une source serveur autoritative compatible n'est pas intégrée puis validée en sandbox.** Voir [l'adaptateur](../apps/api/src/payments/cinetpay-payment-provider.ts) et [le service](../apps/api/src/payments/payments.service.ts). Aucun paiement réel n'a été tenté.
 2. **Fournisseur Internet** : obtenir de MTN une confirmation écrite que l'offre souscrite autorise la revente/redistribution commerciale, ou souscrire le service professionnel adapté.
 3. **ARTCI** : demander une réponse écrite sur le régime applicable à l'activité projetée et les démarches éventuelles d'autorisation/déclaration. Le site officiel présente l'ARTCI comme régulateur des communications électroniques et autorité de protection des données; cela ne suffit pas à déterminer le statut juridique de ce service particulier.
 4. **Données personnelles** : faire confirmer auprès de l'ARTCI et d'un conseil local les formalités applicables aux téléphones, OTP, journaux de connexion, paiements, durées de conservation et transferts hors de Côte d'Ivoire.
@@ -100,7 +100,7 @@ Source institutionnelle : [ARTCI](https://artci.ci/). Cette note n'est pas un av
 
 | Contrôle | Statut |
 | --- | --- |
-| CI (39 tests API, 32 web), audit des dépendances et builds | GO pour la branche testée |
+| Vérifications locales (42 tests API, typecheck, lint); CI antérieure (32 tests web, audit et builds) | GO pour les éléments vérifiés |
 | API démarre avec profil production pris en charge | **NO-GO** — le code le refuse explicitement |
 | Domaine, DNS et HTTPS vérifiés | **NO-GO** — aucun domaine fourni |
 | Compte d'hébergement et budget approuvés | **NO-GO** — aucun compte/accord d'achat |

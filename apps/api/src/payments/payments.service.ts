@@ -193,10 +193,22 @@ export class PaymentsService implements OnModuleDestroy {
             notifyTokenHash: initialized.notifyToken
               ? createHash('sha256').update(initialized.notifyToken).digest('hex')
               : null,
-            status: this.toPrismaStatus(initialized.status),
+            status: initialized.status === 'CONFIRMED'
+              ? PaymentStatus.UNKNOWN
+              : this.toPrismaStatus(initialized.status),
             expiresAt: initialized.expiresAt,
           },
         });
+        if (initialized.status === 'CONFIRMED') {
+          await this.prisma.auditLog.create({
+            data: {
+              action: 'PAYMENT_PROVIDER_METADATA_MISMATCH',
+              resource: 'Payment',
+              resourceId: payment.id,
+              details: { provider: adapter.name, reason: 'confirmation_without_status_verification' },
+            },
+          });
+        }
         const updated = await this.prisma.payment.findUniqueOrThrow({ where: { id: payment.id } });
         return this.toCustomerPayment(updated);
       } catch (reason) {
@@ -359,6 +371,10 @@ export class PaymentsService implements OnModuleDestroy {
   }
 
   private async applyProviderStatus(paymentId: string, status: ProviderPaymentStatus) {
+    if (status.status === 'CONFIRMED') {
+      await this.confirmPayment(paymentId, status.rawStatus, status);
+      return;
+    }
     await this.applyNormalizedStatus(paymentId, status.status, status.rawStatus);
   }
 
@@ -374,7 +390,11 @@ export class PaymentsService implements OnModuleDestroy {
     });
   }
 
-  private async confirmPayment(paymentId: string, rawStatus: string) {
+  private async confirmPayment(
+    paymentId: string,
+    rawStatus: string,
+    providerStatus?: ProviderPaymentStatus,
+  ) {
     await this.prisma.$transaction(async (transaction) => {
       const locked = await transaction.$queryRaw<Array<{ id: string }>>`
         SELECT "id" FROM "Payment" WHERE "id" = ${paymentId}::uuid FOR UPDATE
@@ -388,6 +408,40 @@ export class PaymentsService implements OnModuleDestroy {
       if (payment.status === PaymentStatus.CONFIRMED) return;
 
       const purchase = payment.purchase;
+      if (
+        payment.provider === PaymentProvider.CINETPAY &&
+        (
+          providerStatus?.amount !== payment.amount ||
+          providerStatus?.currency !== payment.currency ||
+          providerStatus?.merchantTransactionReference !== payment.merchantTransactionReference ||
+          !payment.providerTransactionId ||
+          providerStatus?.providerTransactionId !== payment.providerTransactionId
+        )
+      ) {
+        await transaction.payment.update({
+          where: { id: payment.id },
+          data: { status: PaymentStatus.UNKNOWN },
+        });
+        await transaction.auditLog.create({
+          data: {
+            action: 'PAYMENT_PROVIDER_METADATA_MISMATCH',
+            resource: 'Payment',
+            resourceId: payment.id,
+            details: {
+              expectedAmount: payment.amount,
+              receivedAmount: providerStatus?.amount ?? null,
+              expectedCurrency: payment.currency,
+              receivedCurrency: providerStatus?.currency ?? null,
+              expectedMerchantReference: payment.merchantTransactionReference,
+              receivedMerchantReference: providerStatus?.merchantTransactionReference ?? null,
+              expectedProviderTransactionId: payment.providerTransactionId,
+              receivedProviderTransactionId: providerStatus?.providerTransactionId ?? null,
+            },
+          },
+        });
+        return;
+      }
+
       if (payment.amount !== purchase.amount || purchase.currency !== 'XOF') {
         await transaction.payment.update({
           where: { id: payment.id },

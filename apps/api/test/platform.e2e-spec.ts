@@ -128,9 +128,33 @@ describe('platform API', () => {
     return response.body as { purchaseId: string; accessPassId: string };
   }
 
+  async function createCinetPayPayment(phone: string) {
+    const customer = await authenticateCustomer(phone);
+    const adminToken = (await login()).accessToken;
+    const plan = await createPlan(adminToken);
+    const purchase = await request(server)
+      .post('/api/customer/me/purchases')
+      .set('cookie', customer.cookie)
+      .set('origin', 'http://localhost:5173')
+      .send({ planId: plan.id })
+      .expect(201);
+    const initialized = await request(server)
+      .post(`/api/customer/me/purchases/${purchase.body.id}/payments`)
+      .set('cookie', customer.cookie)
+      .set('origin', 'http://localhost:5173')
+      .send({ paymentMethod: 'ORANGE_MONEY' })
+      .expect(201);
+    const payment = await prisma.payment.update({
+      where: { id: initialized.body.id },
+      data: { provider: 'CINETPAY', providerTransactionId: 'cinetpay-transaction' },
+    });
+    return { customer, payment };
+  }
+
   function requestCustomerOtp(phone: string) {
     return request(server)
       .post('/api/customer-auth/request-otp')
+      .set('x-forwarded-for', `192.0.2.${loginClientAddress++}`)
       .send({ phone });
   }
 
@@ -141,6 +165,7 @@ describe('platform API', () => {
     const verification = await request(server)
       .post('/api/customer-auth/verify-otp')
       .set('origin', 'http://localhost:5173')
+      .set('x-forwarded-for', `192.0.2.${loginClientAddress++}`)
       .send({ phone, code: challenge.body.testCode })
       .expect(201);
     const setCookie = verification.headers['set-cookie'] as string[];
@@ -539,6 +564,125 @@ describe('platform API', () => {
       });
     } finally {
       verifyWebhook.mockRestore();
+      if (previousLiveEnabled === undefined) delete process.env.PAYMENT_LIVE_ENABLED;
+      else process.env.PAYMENT_LIVE_ENABLED = previousLiveEnabled;
+      if (previousProvider === undefined) delete process.env.PAYMENT_PROVIDER;
+      else process.env.PAYMENT_PROVIDER = previousProvider;
+    }
+  });
+
+  it('does not confirm a CinetPay payment when the authoritative status omits amount and currency', async () => {
+    const { customer, payment } = await createCinetPayPayment('+2250102030491');
+    const previousLiveEnabled = process.env.PAYMENT_LIVE_ENABLED;
+    const previousProvider = process.env.PAYMENT_PROVIDER;
+    process.env.PAYMENT_LIVE_ENABLED = 'true';
+    process.env.PAYMENT_PROVIDER = 'cinetpay';
+    const getPaymentStatus = vi.spyOn(app.get(CinetPayPaymentProvider), 'getPaymentStatus').mockResolvedValue({
+      status: 'CONFIRMED',
+      rawStatus: 'SUCCESS',
+      providerTransactionId: payment.providerTransactionId,
+      amount: null,
+      currency: null,
+      merchantTransactionReference: payment.merchantTransactionReference,
+    });
+
+    try {
+      const response = await request(server)
+        .get(`/api/customer/me/payments/${payment.id}`)
+        .set('cookie', customer.cookie)
+        .expect(200);
+      expect(response.body.status).toBe('UNKNOWN');
+      expect(await prisma.purchase.findUniqueOrThrow({ where: { id: payment.purchaseId } }))
+        .toMatchObject({ status: 'PENDING' });
+      expect(await prisma.accessPass.count({ where: { purchaseId: payment.purchaseId } })).toBe(0);
+      expect(await prisma.auditLog.findFirst({
+        where: { action: 'PAYMENT_PROVIDER_METADATA_MISMATCH', resourceId: payment.id },
+      })).not.toBeNull();
+    } finally {
+      getPaymentStatus.mockRestore();
+      if (previousLiveEnabled === undefined) delete process.env.PAYMENT_LIVE_ENABLED;
+      else process.env.PAYMENT_LIVE_ENABLED = previousLiveEnabled;
+      if (previousProvider === undefined) delete process.env.PAYMENT_PROVIDER;
+      else process.env.PAYMENT_PROVIDER = previousProvider;
+    }
+  });
+
+  it('confirms a CinetPay payment only when authoritative metadata matches the stored transaction', async () => {
+    const { customer, payment } = await createCinetPayPayment('+2250102030492');
+    const previousLiveEnabled = process.env.PAYMENT_LIVE_ENABLED;
+    const previousProvider = process.env.PAYMENT_PROVIDER;
+    process.env.PAYMENT_LIVE_ENABLED = 'true';
+    process.env.PAYMENT_PROVIDER = 'cinetpay';
+    const getPaymentStatus = vi.spyOn(app.get(CinetPayPaymentProvider), 'getPaymentStatus').mockResolvedValue({
+      status: 'CONFIRMED',
+      rawStatus: 'SUCCESS',
+      providerTransactionId: payment.providerTransactionId,
+      amount: payment.amount,
+      currency: payment.currency,
+      merchantTransactionReference: payment.merchantTransactionReference,
+    });
+
+    try {
+      const response = await request(server)
+        .get(`/api/customer/me/payments/${payment.id}`)
+        .set('cookie', customer.cookie)
+        .expect(200);
+      expect(response.body.status).toBe('CONFIRMED');
+      expect(await prisma.purchase.findUniqueOrThrow({ where: { id: payment.purchaseId } }))
+        .toMatchObject({ status: 'PAID' });
+      expect(await prisma.accessPass.count({ where: { purchaseId: payment.purchaseId } })).toBe(1);
+    } finally {
+      getPaymentStatus.mockRestore();
+      if (previousLiveEnabled === undefined) delete process.env.PAYMENT_LIVE_ENABLED;
+      else process.env.PAYMENT_LIVE_ENABLED = previousLiveEnabled;
+      if (previousProvider === undefined) delete process.env.PAYMENT_PROVIDER;
+      else process.env.PAYMENT_PROVIDER = previousProvider;
+    }
+  });
+
+  it('does not trust a success status returned by CinetPay initialization', async () => {
+    const customer = await authenticateCustomer('+2250102030493');
+    const adminToken = (await login()).accessToken;
+    const plan = await createPlan(adminToken);
+    const purchase = await request(server)
+      .post('/api/customer/me/purchases')
+      .set('cookie', customer.cookie)
+      .set('origin', 'http://localhost:5173')
+      .send({ planId: plan.id })
+      .expect(201);
+    const previousLiveEnabled = process.env.PAYMENT_LIVE_ENABLED;
+    const previousProvider = process.env.PAYMENT_PROVIDER;
+    process.env.PAYMENT_LIVE_ENABLED = 'true';
+    process.env.PAYMENT_PROVIDER = 'cinetpay';
+    const initialize = vi.spyOn(app.get(CinetPayPaymentProvider), 'initialize').mockImplementation(async (input) => ({
+      providerTransactionId: 'cinetpay-init-transaction',
+      merchantTransactionReference: input.merchantTransactionReference,
+      checkoutUrl: 'https://checkout.example.test/payment',
+      notifyToken: 'test-notify-token',
+      expiresAt: new Date(Date.now() + 60_000),
+      status: 'CONFIRMED',
+      rawStatus: 'SUCCESS',
+    }));
+
+    try {
+      const response = await request(server)
+        .post(`/api/customer/me/purchases/${purchase.body.id}/payments`)
+        .set('cookie', customer.cookie)
+        .set('origin', 'http://localhost:5173')
+        .send({ paymentMethod: 'ORANGE_MONEY' })
+        .expect(201);
+      expect(response.body.status).toBe('UNKNOWN');
+      expect(await prisma.purchase.findUniqueOrThrow({ where: { id: purchase.body.id } }))
+        .toMatchObject({ status: 'PENDING' });
+      expect(await prisma.accessPass.count({ where: { purchaseId: purchase.body.id } })).toBe(0);
+      expect(await prisma.auditLog.findFirst({
+        where: {
+          action: 'PAYMENT_PROVIDER_METADATA_MISMATCH',
+          resourceId: response.body.id,
+        },
+      })).not.toBeNull();
+    } finally {
+      initialize.mockRestore();
       if (previousLiveEnabled === undefined) delete process.env.PAYMENT_LIVE_ENABLED;
       else process.env.PAYMENT_LIVE_ENABLED = previousLiveEnabled;
       if (previousProvider === undefined) delete process.env.PAYMENT_PROVIDER;

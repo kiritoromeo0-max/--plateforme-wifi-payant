@@ -82,7 +82,7 @@ export class CinetPayPaymentProvider implements PaymentProvider {
       rawStatus: status.status,
       providerTransactionId: status.transactionId,
       amount: null,
-      currency: 'XOF',
+      currency: null,
       merchantTransactionReference: status.merchantTransactionId,
     };
   }
@@ -112,7 +112,7 @@ export class CinetPayPaymentProvider implements PaymentProvider {
       merchantTransactionReference: notification.merchantTransactionId,
       providerTransactionId: notification.transactionId,
       amount: null,
-      currency: 'XOF',
+      currency: null,
       notifyToken: notification.notifyToken,
     };
   }
