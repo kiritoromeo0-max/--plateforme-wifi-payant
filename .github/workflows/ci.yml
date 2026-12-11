@@ -24,10 +24,6 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgresql://wifi:wifi_local_dev_only@localhost:5432/wifi_platform_test
-      JWT_ACCESS_SECRET: ci-only-secret-not-used-outside-tests-123456
-      WEB_ORIGIN: http://localhost:5173
-      SIMULATION_MODE: "true"
-      NODE_ENV: test
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -39,6 +35,8 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Dependency audit
+        run: pnpm audit --audit-level high
       - name: Apply test database migrations
         run: pnpm db:migrate:deploy:test
       - name: TypeScript
@@ -46,8 +44,15 @@ jobs:
       - name: Lint
         run: pnpm lint
       - name: API end-to-end tests
+        env:
+          NODE_ENV: test
+          JWT_ACCESS_SECRET: ci-only-secret-not-used-outside-tests-123456
+          WEB_ORIGIN: http://localhost:5173
+          SIMULATION_MODE: "true"
         run: pnpm test:e2e
       - name: Web tests
         run: pnpm test:web
       - name: Production builds
+        env:
+          NODE_ENV: production
         run: pnpm build
