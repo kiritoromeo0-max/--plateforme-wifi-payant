@@ -1,6 +1,6 @@
 # Plateforme Wi-Fi payant — Côte d'Ivoire
 
-Monorepo pour une plateforme de Wi-Fi payant. **Étape actuelle : PROMPT 12 — gestion commerciale et financière.** La base comprend l'API NestJS, l'administration React, le portail client, PostgreSQL/Prisma, les paiements simulés, les droits d'accès, le chronomètre et les rapports financiers administratifs.
+Monorepo pour une plateforme de Wi-Fi payant. **PROMPT 14 terminé; PROMPT 15 est bloqué en NO-GO pour la production** tant que les paiements live, le réseau, les sauvegardes et l'exploitation ne sont pas validés. La base comprend l'API NestJS, l'administration React, le portail client, PostgreSQL/Prisma, les paiements simulés, les droits d'accès, le chronomètre et les rapports financiers administratifs.
 
 > **Aucune intégration financière ou réseau n'est activée par défaut.** Un adaptateur CinetPay existe, mais les paiements mock restent la configuration normale et les transactions simulées ne sont jamais comptées comme des encaissements. Aucun remboursement n'est déclenché par l'application. Les endpoints réseau simulés ne commandent pas Internet; aucun portail captif de production, RADIUS, routeur MikroTik ou tunnel WireGuard n'est intégré.
 

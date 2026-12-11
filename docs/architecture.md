@@ -2,11 +2,13 @@
 
 ## 1. Portée et état constaté
 
-Ce document est une architecture cible et un plan de réalisation; il ne constitue pas une preuve que les intégrations réseau ou de paiement fonctionnent déjà.
+Ce document décrit l'architecture cible; il ne constitue pas une preuve que les intégrations réseau ou de paiement fonctionnent déjà.
 
-À la date de cette analyse, le dépôt ne contient qu'un `README.md` et les instructions de l'agent. Il n'y a pas de code applicatif, manifeste `package.json`, schéma Prisma, migration, test, configuration d'infrastructure ni documentation métier présents à vérifier. Le README décrit la cible NestJS 11, Prisma 6, PostgreSQL 17, React 19, Vite 7 et pnpm, ainsi qu'un fonctionnement simulé du fournisseur réseau et des paiements. Ces choix sont repris ci-dessous comme proposition de départ, à valider au moment d'initialiser le code.
+Au 11 décembre 2026, le dépôt contient une API NestJS 11, une interface React 19/Vite 7, des contrats TypeScript partagés, PostgreSQL 17/Prisma 6, des migrations et des tests. La CI du commit `190cf9e` passe les vérifications TypeScript, lint, audit des dépendances, 39 tests API, 32 tests web et les builds.
 
-**Aucun site ni intégration n'est développé par cette analyse.** En particulier, aucun accès Internet ne doit être accordé sur la base d'un paiement simulé.
+Le fonctionnement réseau reste simulé. Le portail présente les paiements comme une démonstration; un adaptateur serveur CinetPay est présent, mais son parcours sandbox/production n'a pas été validé. Aucun MikroTik, FreeRADIUS ou WireGuard n'est intégré. L'API refuse explicitement `NODE_ENV=production` et écoute sur `127.0.0.1`; Compose ne contient que PostgreSQL de développement/test.
+
+**Le déploiement public et l'activation d'accès Internet ne sont pas autorisés à cette étape.** Ne jamais accorder d'accès sur la base d'un paiement simulé. Voir [deployment-readiness.md](./deployment-readiness.md) pour les prérequis, coûts indicatifs et la décision GO/NO-GO.
 
 ## 2. Synthèse de l'architecture proposée
 
